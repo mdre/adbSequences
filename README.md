@@ -10,7 +10,7 @@ ADBToolbox is a collection of custom functions to ArcadeDB.
 
 When the `createSequence()` funtion is called for the first time, the `___sequences` type is created if not exist in the current database. In that type will be holded all the sequences.
 
-To register this plugin, just copy the jar to the lib directory in the ArcadeDB an add a launch like this:
+To register this plugin, just copy the jar to the lib/plugins directory in the ArcadeDB an add a launch like this:
 
 ```bash
 #!/bin/bash
