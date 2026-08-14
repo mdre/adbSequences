@@ -1,126 +1,49 @@
-// DSL Gradle 7.0
+/// ============================================================
+// build.gradle — Gradle 9.3.1 + Java 21 + Maven Central Portal
+// ============================================================
+import org.gradle.api.publish.maven.tasks.GenerateMavenPom
+
 plugins {
     id 'java-library'
-    id 'maven-publish'
-    id 'signing'
-
-    // https://plugins.gradle.org/plugin/net.researchgate.release
-    // id 'net.researchgate.release' version '2.8.1'
-    // https://plugins.gradle.org/plugin/nu.studer.credentials
-    id 'nu.studer.credentials' version '3.0'
-    // https://plugins.gradle.org/plugin/io.codearte.nexus-staging
-    // id 'io.codearte.nexus-staging' version '0.30.0'
-
-    //https://github.com/gradle-nexus/publish-plugin/
-    id("io.github.gradle-nexus.publish-plugin") version "2.0.0"
+    id 'com.vanniktech.maven.publish' version '0.37.0'
+    id 'nu.studer.credentials'        version '3.0'
+    id 'idea'
 }
 
-//OrientDB version to use:
-ext.arcadeDbVersion = '26.5.1'
+// ============================================================
+// Versión de ArcadeDB
+// ============================================================
+//ext.arcadeDbVersion = '26.5.1'
+ext.arcadeDbVersion = '26.8.1'
 //ext.arcadeDbVersion = '25.9.1-SNAPSHOT'
 
- 
-// ejecutar: gradle idea 
-// para que inicialize el proyecto y baje los javadocs.
-apply plugin: 'idea'
-idea{
+
+// ============================================================
+// Java Toolchain
+// FIX #1: withJavadocJar() y withSourcesJar() son manejados
+// automáticamente por el plugin vanniktech vía configure(JavaLibrary).
+// Dejarlos aquí genera duplicados y conflictos con Gradle 9.
+// ============================================================
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+    // NO withJavadocJar() ni withSourcesJar() — los genera vanniktech
+}
+
+idea {
     module {
-        downloadJavadoc=true
+        downloadJavadoc = true
     }
 }
 
-
-task info {
-    println "***************************************************************"
-    println " SYSTEM: " + artifactId
-    println "VERSION: " + version
-    println "   JAVA: " + System.getProperty('java.home')
-    println "***************************************************************"
-}
-
-
-compileJava {
-//    options.compilerArgs << '-Xlint:deprecation'
-//    options.compilerArgs << '-Xlint:unchecked'
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
-}
-
-// Para hace el deploy en Sonatype
-// 1. Hacer el commit a github desde NB
-// 2. Ejecutar: gradle release
-// 3. ir a: https://oss.sonatype.org/#stagingRepositories
-//    buscar el repositorio y hacer clic en "Close"
-// 4. Una vez cerrado hacer click en "Release"
-
-
-//Para guardar el usuario y contraseña en forma segura hacer:
-//gradle addCredentials -PcredentialsKey=nexusUser -PcredentialsValue=XXXXX
-//gradle addCredentials -PcredentialsKey=nexusPassword -PcredentialsValue=YYYYY
-//o para hacerlo más seguro:
-//gradle addCredentials -PcredentialsKey=nexusUser -PcredentialsValue=XXXXX -PcredentialsPassphrase=zzzzzzzz
-//gradle addCredentials -PcredentialsKey=nexusPassword -PcredentialsValue=YYYYY -PcredentialsPassphrase=zzzzzzzz
-//def nexusUser = credentials.nexusUser
-//def nexusPassword = credentials.nexusPassword
-def sonatypeUser = credentials.forKey("sonatypeUser")
-def sonatypePassword = credentials.forKey("sonatypePassword")
-
-
-// incrementar automáticamente el buildNumber
-task autoBuildNumber {
-    doFirst {
-        File propertiesFile = new File('gradle.properties')
-        def lines = propertiesFile.readLines()
-
-        PrintWriter printWriter = new PrintWriter(propertiesFile)
-        
-        lines.each {String line ->
-            if (line.startsWith("version") ){
-                String versionNumber = line.tokenize("=")[1]
-                String[] versionParts = versionNumber.tokenize(".")
-                // recalcular el build 
-                versionNumber = versionParts[0]+\
-                                '.'+versionParts[1]+\
-                                '.'+versionParts[2]+
-                                '.'+( versionParts.length==4 ? (versionParts[3].toInteger()+1).toString():"1")
-                
-                line = "version="+versionNumber
-//                println line
-            }
-            printWriter.println(line)
-        }
-        printWriter.close()
-    }
-}
-
-
-// saltar autoBuildNumber
-// agregar esta tarea para que no se incremente el valor.
-task sabn{}
-
-// agregar la dependencia solo si no se trata de un release
-if (! (project.gradle.startParameter.taskNames.join(",").toLowerCase().contains("release")
-       || project.gradle.startParameter.taskNames.join(",").toLowerCase().contains("sabn")) 
-   ) {
-    build.configure{dependsOn autoBuildNumber} 
-}
-
-// desactivo la generación de javadoc en los proyectos que tengan la tarea
-javadoc.enabled = true
-
+// ============================================================
+// Repositorios
+// ============================================================
 repositories {
-    //    maven {
-    //        url "$sonatypeURLRelease"
-    //            
-    //        credentials {
-    //            username = "$sonatypeUser"
-    //            password = "$sonatypePassword"
-    //        }
-    //    }
     mavenLocal()
     mavenCentral()
 }
-    
 
 dependencies {
     //api "com.github.mdre:EasyProxy:1.+"
@@ -138,204 +61,164 @@ dependencies {
     implementation group: 'org.apache.logging.log4j', name: 'log4j-api', version: '2.23.1'
 }
 
-//task to find the path of the ogm agent automatically:
-// task findAgentPath {
-//     configurations.runtimeClasspath.files.each {
-//         if (it.getName().contains('tdd-agent')) {
-//             project.ext.setProperty('tddAgentPath', it.toString())
-//             println "agente encontrado en: ${project.tddAgentPath}"
-//         }
-//     }
-//}
 
-test {
-//     dependsOn findAgentPath
-//     jvmArgs '-Djdk.attach.allowAttachSelf=true'
-/*    jvmArgs += "-javaagent:${project.tddAgentPath}=net.adbogm.annotations.Entity"
-    outputs.upToDateWhen { false }
-    testLogging {
-        // Make sure output from
-        // standard out or error is shown
-        // in Gradle output.
-        showStandardStreams = true
-        // Or we use events method:
-        // events 'standard_out', 'standard_error'
- 
-        // Or set property events:
-        // events = ['standard_out', 'standard_error']
- 
-        // Instead of string values we can
-        // use enum values:
-        // events org.gradle.api.tasks.testing.logging.TestLogEvent.STANDARD_OUT,
-        //        org.gradle.api.tasks.testing.logging.TestLogEvent.STANDARD_ERROR,
-   }
-   */
-}
-
-java {
-    withJavadocJar()
-    withSourcesJar()
-}
-
-//jar {
-//    manifest {
-//        attributes(
-//      'Class-Path': configurations.compile.collect { it.getName() }.join(' '),
-//      'Premain-Class':'net.odbogm.agent.TransparentDirtyDetectorAgent',
-//      'Agent-Class':'net.odbogm.agent.TransparentDirtyDetectorAgent',
-//      'Can-Redefine-Classes':true,
-//      'Can-Retransform-Classes':true
-//        )
-//    }
-//}
-
-
-//create a single Jar with all dependencies
-task fatJar(type: Jar) {
-    //    manifest {
-    //        attributes(
-    //      'Class-Path': configurations.compile.collect { it.getName() }.join(' '),
-    //      'Premain-Class':'net.odbogm.agent.TransparentDirtyDetectorAgent',
-    //      'Agent-Class':'net.odbogm.agent.TransparentDirtyDetectorAgent',
-    //      'Can-Redefine-Classes':true,
-    //      'Can-Retransform-Classes':true
-    //        )
-    //    }
-    archiveBaseName = project.name + '-all'
-    from { configurations.compile.collect { it.isDirectory() ? it : zipTree(it) } }
-    with jar
-}
-
-
-javadoc {
-    if(JavaVersion.current().isJava9Compatible()) {
-        options.addBooleanOption('html5', true)
+// ============================================================
+// Credenciales
+//
+// Guardar UNA vez con:
+//   gradle addCredentials -PcredentialsKey=mavenCentralUsername    -PcredentialsValue=TOKEN_USER
+//   gradle addCredentials -PcredentialsKey=mavenCentralPassword    -PcredentialsValue=TOKEN_PASS
+//   gradle addCredentials -PcredentialsKey=signingKeyId            -PcredentialsValue=XXXXXXXX
+//   gradle addCredentials -PcredentialsKey=signingPassword         -PcredentialsValue=PASSPHRASE
+//   gradle addCredentials -PcredentialsKey=signingSecretKeyRingFile -PcredentialsValue=/home/user/.gnupg/secring.gpg
+//
+// FIX #2: ext["x"] = y NO es visible para providers.gradleProperty()
+// que usa vanniktech internamente. Se necesita project.setProperty().
+// ============================================================
+def injectCredential = { String key ->
+    def value = credentials.forKey(key)
+    if (value) {
+        project.setProperty(key, value)
     }
 }
 
-signing {
-    if (project.gradle.startParameter.taskNames.join(",").toLowerCase().contains("release")) {
-        //required { gradle.taskGraph.hasTask("uploadArchives")}
+injectCredential("mavenCentralUsername")
+injectCredential("mavenCentralPassword")
+injectCredential("signingKeyId")
+injectCredential("signingPassword")
+injectCredential("signingSecretKeyRingFile")
 
-        //    ext."signing.keyId"= credentials.gpgKeyId
-        //    ext."signing.password"= credentials.gpgKeyPassword
-        //    ext."signing.secretKeyRingFile" = credentials.gpgKeyRingFile                
-
-        //    println ext."signing.keyId"
-
-        sign(configurations.archives)
-    }
+// Mapear al formato que espera el plugin 'signing' de Gradle core
+if (project.hasProperty("signingKeyId")) {
+    ext["signing.keyId"]             = project.property("signingKeyId")
+}
+if (project.hasProperty("signingPassword")) {
+    ext["signing.password"]          = project.property("signingPassword")
+}
+if (project.hasProperty("signingSecretKeyRingFile")) {
+    ext["signing.secretKeyRingFile"] = project.property("signingSecretKeyRingFile")
 }
 
-
-nexusPublishing {
-    repositories {
-        //sonatype()
-        sonatype {
-            username = sonatypeUser
-            password = sonatypePassword
-        }
-    }
-}
-
-
-// para publicar en sonatype:
-// gradle publishToSonatype closeAndReleaseSonatypeStagingRepository sabn
-publishing {
-    publications {
-        mavenJava(MavenPublication) {
-            //artifactId = 'my-library'
-            from components.java
-        
-            // versionMapping {
-            //     usage('java-api') {
-            //         fromResolutionOf('runtimeClasspath')
-            //     }
-            //     usage('java-runtime') {
-            //         fromResolutionResult()
-            //     }
-            // }
-            pom {
-                name = "$artifactId"
-                description  = "$description"
-                url = 'https://github.com/mdre/adbToolbox'
-                
-                // packaging = 'jar'
-                // optionally artifactId can be defined here 
-
-                // properties = [
-                //     myProp: "value",
-                //     "prop.with.dots": "anotherValue"
-                // ]
-                scm {
-                    connection = 'scm:git:git://github.com/mdre/adbToolbox.git'
-                    developerConnection = 'scm:git:ssh://github.com/mdre/adbToolbox.git'
-                    url = 'https://github.com/mdre/adbToolbox'
-                }
-
-                licenses {
-                    license {
-                        name = 'The Apache License, Version 2.0'
-                        url = 'http://www.apache.org/licenses/LICENSE-2.0.txt'
-                    }
-                }
-                developers {
-                    developer {
-                        id = 'mdre'
-                        name = 'Marcelo D. RE'
-                        email = 'marcelo.re@gmail.com'
-                    }
+// ============================================================
+// Auto-incremento del build number
+// ============================================================
+tasks.register('autoBuildNumber') {
+    doFirst {
+        File propsFile = file('gradle.properties')
+        if (propsFile.exists()) {
+            def props = new Properties()
+            propsFile.withInputStream { props.load(it) }
+            String versionStr = props.getProperty('version')
+            if (versionStr) {
+                def parts = versionStr.tokenize('.')
+                if (parts.size() >= 3) {
+                    int buildNum = parts.size() == 4 ? (parts[3].toInteger() + 1) : 1
+                    String newVersion = "${parts[0]}.${parts[1]}.${parts[2]}.${buildNum}"
+                    props.setProperty('version', newVersion)
+                    propsFile.withOutputStream { props.store(it, null) }
+                    println "Nueva versión: $newVersion"
                 }
             }
         }
     }
-
 }
 
-signing {
-    sign publishing.publications.mavenJava
+tasks.register('sabn') {}
+
+def taskNames = gradle.startParameter.taskNames.collect { it.toLowerCase() }
+if (!taskNames.any { it.contains("release") || it.contains("sabn") }) {
+    tasks.named('build') {
+        dependsOn 'autoBuildNumber'
+    }
 }
 
-// NetBeans will automatically add "run" and "debug" tasks relying on the
-// "mainClass" property. You may however define the property prior executing
-// tasks by passing a "-PmainClass=<QUALIFIED_CLASS_NAME>" argument.
+
+// ============================================================
+// Publicación en el NUEVO Maven Central Portal
 //
-// Note however, that you may define your own "run" and "debug" task if you
-// prefer. In this case NetBeans will not add these tasks but you may rely on
-// your own implementation.
-if (!hasProperty('mainClass')) {
-    ext.mainClass = ''
-}
+// COMANDOS:
+//   gradle publishToMavenCentral sabn -x test
+//   gradle publishAndReleaseToMavenCentral sabn -x test
+// ============================================================
+mavenPublishing {
+    publishToMavenCentral()
+    signAllPublications()
 
+    // JavaLibrary genera javadocJar y sourcesJar automáticamente
+    configure(new com.vanniktech.maven.publish.JavaLibrary(
+            new com.vanniktech.maven.publish.JavadocJar.Javadoc(),
+            true
+    ))
 
-task runFile(dependsOn: 'classes',type:JavaExec) {
-    if (project.hasProperty('mainClass')) {
-        mainClass.set(project.mainClass)
-        classpath = sourceSets.main.runtimeClasspath
-        standardOutput = System.out
-        errorOutput = System.err
+    pom {
+        name = "$artifactId"
+        description = "$description"
+        url = 'https://github.com/mdre/tdd-agent'
+        licenses {
+            license {
+                name = 'The Apache License, Version 2.0'
+                url  = 'http://www.apache.org/licenses/LICENSE-2.0.txt'
+                distribution = 'http://www.apache.org/licenses/LICENSE-2.0.txt'
+            }
+        }
+        developers {
+            developer {
+                id    = 'mdre'
+                name  = 'Marcelo D. RE'
+                email = 'marcelo.re@gmail.com'
+                url   = 'https://github.com/mdre'
+            }
+        }
+        scm {
+            url                 = 'https://github.com/mdre/adbToolbox'
+            connection          = 'scm:git:git://github.com/mdre/adbToolbox.git'
+            developerConnection = 'scm:git:ssh://github.com/mdre/adbToolbox.git'
+        }
     }
 }
 
+// ============================================================
+// Resolver versiones dinámicas en el POM publicado
+//
+// FIX #6: afterEvaluate + tasks.withType().configureEach() es
+// el patrón correcto en Gradle 9. El bloque interno de
+// tasks.matching{}.configureEach estaba anidado dentro del
+// configureEach de GenerateMavenPom, lo cual viola la regla
+// de Gradle 9 de no mutar el task graph desde dentro de una
+// acción de configuración. Se separa en su propio bloque.
+// ============================================================
+afterEvaluate {
+    tasks.withType(GenerateMavenPom).configureEach { pomTask ->
+        pomTask.doLast {
+            def resolvedVersions = [:]
+            configurations.runtimeClasspath.resolvedConfiguration
+                    .resolvedArtifacts
+                    .each { artifact ->
+                        def id = artifact.moduleVersion.id
+                        resolvedVersions["${id.group}:${id.name}"] = id.version
+                    }
 
-task debug(dependsOn: 'classes',type:JavaExec) {
-    if (project.hasProperty('mainClass')) {
-        mainClass.set(project.mainClass)
-        classpath = sourceSets.main.runtimeClasspath
-        standardOutput = System.out
-        errorOutput = System.err
-        debug true
+            def pomFile    = pomTask.destination
+            def pomContent = pomFile.text
+
+            resolvedVersions.each { coords, resolvedVersion ->
+                def parts = coords.split(":")
+                def grp   = parts[0]
+                def art   = parts[1]
+                pomContent = pomContent.replaceAll(
+                    "(<groupId>${grp}</groupId>\\s*<artifactId>${art}</artifactId>\\s*<version>)[^<]*(</version>)",
+                    "\$1${resolvedVersion}\$2"
+                )
+            }
+            pomFile.text = pomContent
+        }
+    }
+
+    // Separado del bloque anterior — Gradle 9 no permite mutar
+    // otros tasks desde dentro de una acción de configuración
+    tasks.matching { it.name == 'generateMetadataFileForMavenPublication' }.configureEach { metadataTask ->
+        if (tasks.findByName('plainJavadocJar')) {
+            metadataTask.dependsOn('plainJavadocJar')
+        }
     }
 }
-
-// ************************************************************************************
-// Imprimir el listado de dependencias
-// ************************************************************************************
-task printDep (){
-    println("Dependencies: ")
-    configurations.compileClasspath.resolvedConfiguration.firstLevelModuleDependencies.each { dep ->
-        println dep
-    }
-}
-
-
